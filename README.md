@@ -5,7 +5,9 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Qiskit 2.x](https://img.shields.io/badge/Qiskit-2.x-6929c4.svg)](https://qiskit.org)
 
-A quantum-classical hybrid application for portfolio optimization using Variational Quantum Eigensolver (VQE) and Quantum Approximate Optimization Algorithm (QAOA). Optimized for **2026 IBM Quantum Hardware**, this software supports ISA-compliant execution, AI-enhanced transpilation, ESG constraints, CVaR risk objectives, and integer-constrained classical baselines.
+A quantum-classical hybrid application for portfolio optimization using Variational Quantum Eigensolver (VQE) and Quantum Approximate Optimization Algorithm (QAOA). With local simulation and IBM Quantum integration paths, this software supports ISA-compliant execution, AI-enhanced transpilation, ESG constraints, CVaR risk objectives, and integer-constrained classical baselines.
+
+**December 2026 update:** The optimiser now reports phase timings on request. [Measure optimiser runtime](#measure-optimiser-runtime) explains how to run the local VQE and QAOA benchmarks. The 22 December [GitHub test matrix](https://github.com/shymonski-dev/quantum-portfolio-optimizer/actions/runs/51057111281) passed on Python 3.10–3.12 (337 passed, 3 skipped per version). Live IBM hardware was not retested.
 
 ## Overview
 
@@ -32,7 +34,11 @@ esg_constraints: supported
 mip_baseline: supported
 zne_local: supported
 max_supported_assets: 100
-test_count: 336
+test_count: 340
+tests_passed: 337
+tests_skipped: 3
+tested_python_versions: ["3.10", "3.11", "3.12"]
+test_status_date: "2026-12-22"
 ```
 
 ### Supported Algorithms
@@ -57,7 +63,7 @@ Both QAOA variants support the **CVaR objective** (`cvar_alpha` ∈ (0,1]): eval
 
 ## Features
 
-- **2026 IBM Hardware Ready**: Full support for `ibm_cloud` channels, ISA-compliant circuits, and native Resilience V2 (Cloud-side ZNE).
+- **IBM Quantum integration**: Supports `ibm_cloud` channels, ISA-compliant circuits, and native Resilience V2 (Cloud-side ZNE). Live hardware was not revalidated in the December 2026 maintenance.
 - **Dynamic Circuit Partitioning**: Supports "Circuit Knitting" via `qiskit-addon-cutting` to split large portfolios across multiple quantum processor modules (e.g., IBM Kookaburra architecture).
 - **AI-Enhanced Transpilation**: Leverages 2026-era AI passes to minimize gate counts and noise impact on chips like "Nighthawk" and "Flamingo."
 - **Functional Circuit Builders**: Migrated to modern Qiskit functional builders (`real_amplitudes`, `efficient_su2`) for reduced memory overhead and future-proofing.
@@ -69,7 +75,7 @@ Both QAOA variants support the **CVaR objective** (`cvar_alpha` ∈ (0,1]): eval
 - **Warm Start**: VQE and QAOA initialized from classical Markowitz/heuristic solutions
 - **Dual Backend**: Local StatevectorSampler or IBM Quantum hardware (Heron r1/r2)
 - **Multi-resolution Encoding**: Configurable qubits-per-asset for finer allocation granularity
-- **336 Tests**: Full unit and integration coverage; 100% passing on Python 3.10–3.14
+- **Automated validation**: 337 passed and 3 skipped on each of Python 3.10–3.12 in the 22 December 2026 hosted test matrix; see [Testing](#testing).
 
 ## Installation
 
@@ -263,7 +269,7 @@ quantum_portfolio_optimizer/
 │   │   └── classical_baseline.py    # Markowitz + MIP integer baseline
 │   └── postprocessing/
 │       └── quality_scorer.py        # A–F composite quality score
-├── tests/                           # 331 tests, 100% passing
+├── tests/                           # unit and integration tests
 ├── .github/workflows/               # CI: Python 3.10–3.12 matrix
 ├── config.yaml
 ├── CHANGELOG.md
@@ -319,6 +325,35 @@ Two baselines run automatically alongside every quantum optimization:
 
 The MIP baseline gives an honest integer-constrained upper bound for comparison with QAOA's combinatorial objective.
 
+## Measure optimiser runtime
+
+With the project installed in your virtual environment, run:
+
+```bash
+python scripts/benchmark_optimizer.py --runs 3
+python scripts/benchmark_optimizer.py --runs 3 --algorithm qaoa
+```
+
+This exercises the real `POST /optimize` route with seeded synthetic prices
+and the local simulator. It fetches no market data and needs no IBM token.
+It prints individual timings, medians and the Qiskit version. Start with four
+assets; try `--assets 8` before attempting 25. A 25-qubit double-precision
+statevector alone needs about 512 MiB, before copies and other overhead.
+
+To time your normal run, add `"profile": true` to its existing API payload.
+Successful responses then include `timings_ms`; ordinary requests retain their
+existing response shape. The figures separate returns/covariance, problem
+construction, backend setup, the hybrid solve, and both classical baselines.
+The hybrid solve includes classical parameter search and simulation or hardware
+waits; it is not a measurement of QPU execution alone. Request total also
+includes untimed work but excludes JSON serialization and network transport.
+Some phases are not representative in the synthetic benchmark (notably market
+data retrieval). Use the same inputs and settings for comparisons.
+
+The [9/4 matrix multiplication upper bound](https://eccc.weizmann.ac.il/report/2026/281/)
+is an asymptotic arithmetic result, not a measured speed-up for these portfolios.
+This benchmark does not change the solver or replace its linear algebra.
+
 ## Testing
 
 ```bash
@@ -332,7 +367,7 @@ pytest tests/ --cov=src/
 pytest tests/test_qaoa_solver.py -v
 ```
 
-Current status: **331 passed, 1 skipped** on Python 3.12 / macOS (February 2026).
+Validation snapshot (22 December 2026, [PR #5](https://github.com/shymonski-dev/quantum-portfolio-optimizer/pull/5)): **337 passed, 3 skipped** on each of Python 3.10, 3.11 and 3.12 on GitHub-hosted Ubuntu ([test results](https://github.com/shymonski-dev/quantum-portfolio-optimizer/actions/runs/51057111281)); [Ruff lint](https://github.com/shymonski-dev/quantum-portfolio-optimizer/actions/runs/51057111326) passed. Python 3.13–3.14 were not covered by this matrix. The maintenance did not retest live IBM hardware or live market-data providers.
 
 ## Future Research & v0.3.0 Roadmap
 
@@ -351,7 +386,7 @@ Leveraging the **IBM Kookaburra** architecture, we will extend the **Modular Par
 
 ## Requirements
 
-- Python 3.10+
+- Python ≥3.10 (package requirement; hosted tests currently cover 3.10–3.12)
 - Qiskit >= 2.3.0
 - Flask, NumPy, Pandas, SciPy, scikit-learn
 - scikit-learn>=1.3.0
